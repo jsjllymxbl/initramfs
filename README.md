@@ -77,7 +77,8 @@ make BOOTIMG=/tmp/boot.img                    # 产物换个地方
    ~8 MiB 的回读。指纹不一致（换了 initramfs 或首次开机）才逐文件比对内容，
    一样的文件不重写。
 6. 在发行版根里预挂 `dev` `dev/pts` `proc` `sys` `tmp` `run`。
-7. 切根：把 `rootfs` bind 到自己身上（`pivot_root` 只接受挂载点），`pivot_root` 进去，
+7. 把安卓的内部存储 bind 成发行版根下的 `android_sdcard`（见下）。
+8. 切根：把 `rootfs` bind 到自己身上（`pivot_root` 只接受挂载点），`pivot_root` 进去，
    再 `MNT_DETACH` 掉旧根释放 initramfs 占的页；失败才回退 `MS_MOVE` + `chroot`。
    最后 `exec /sbin/init`。
 
@@ -103,3 +104,16 @@ make BOOTIMG=/tmp/boot.img                    # 产物换个地方
 `rootfs/`，init 的候补顺序第一个 `/sbin/init` 就能命中。它不带这些固件，所以第 5 步的
 拷贝不会被发行版的文件顶掉——这也是指纹方案能成立的前提（换成一个自带
 `lib/firmware` 的发行版就得把指纹校验去掉）。
+
+## 安卓的 /data 就是 userdata
+
+发行版根是 `<userdata>/rootfs` 这个子目录，切根时分区自身的挂载点被一起丢掉，
+而 ext4 不允许把同一个 superblock 再挂一次，所以 `media/` 在发行版里够不着。
+
+init 在切根前把安卓的内部存储 bind 成发行版根下的 `android_sdcard`（`<userdata>/media/0`）。
+
+属主仍是安卓那套：`media/0` 属组 1023(media_rw)，权限 `rwxrwx---`。普通用户要读写就得加组：
+
+```sh
+addgroup -g 1023 media_rw && addgroup aries media_rw
+```

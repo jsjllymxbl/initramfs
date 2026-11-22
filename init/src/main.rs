@@ -46,6 +46,9 @@ const MAX_SYMLINKS: usize = 16;
 const KMSG_LIMIT: usize = 2 * 1024 * 1024; // log_buf_len=2M
 const O_NONBLOCK: i32 = 0o4000;
 
+/// Android's internal storage is <userdata>/media/0.
+const ANDROID_SDCARD: &str = "android_sdcard";
+
 static IN_FATAL: AtomicBool = AtomicBool::new(false);
 static SWITCHED_ROOT: AtomicBool = AtomicBool::new(false);
 
@@ -119,9 +122,55 @@ fn boot() -> Result<(), String> {
 
     install_firmware(&distro);
 
+    bind_sdcard(&distro);
+
     pre_mount(&distro)?;
 
     hand_over(&distro, init_rel)
+}
+
+/// Bind Android's internal storage into the distro root.
+///
+/// The partition is mounted at NEWROOT and the distro is a subdirectory of it,
+/// so Android's directories are siblings of the distro root and unreachable
+/// afterwards: the partition's mount point is detached with the old root and
+/// ext4 refuses a second mount of the same superblock.  Binding here is the
+/// only place where both are still visible.
+fn bind_sdcard(distro: &Path) {
+    let media = Path::new(NEWROOT).join("media");
+    // Android's internal storage is media/0; fall back to media itself.
+    let src = if media.join("0").is_dir() {
+        media.join("0")
+    } else {
+        media.clone()
+    };
+    if !src.is_dir() {
+        log!("WARN no Android sdcard below {}", media.display());
+        return;
+    }
+    bind(&src, &distro.join(ANDROID_SDCARD));
+}
+
+/// Plain MS_BIND: MS_REC would drag the distro's own mounts along.
+fn bind(src: &Path, dst: &Path) {
+    if let Err(e) = mkdir_p(dst) {
+        log!("WARN mkdir {}: {e}", dst.display());
+        return;
+    }
+
+    let (Some(src_s), Some(dst_s)) = (src.to_str(), dst.to_str()) else {
+        log!("WARN bind {}: non-UTF-8 path", src.display());
+        return;
+    };
+
+    match sys::mount(Some(src_s), dst_s, None, sys::MS_BIND, None) {
+        Ok(()) => log!("bound {src_s} -> {dst_s}"),
+        Err(e) => {
+            log!("WARN bind {src_s} -> {dst_s}: {e}");
+            // Leave no empty directory behind.
+            let _ = fs::remove_dir(dst);
+        }
+    }
 }
 
 #[derive(Default)]
