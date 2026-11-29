@@ -36,7 +36,8 @@ const FIRMWARE_SRC: &str = "/lib/firmware";
 const FIRMWARE_STAMP_FILE: &str = ".aries-firmware-stamp";
 const NEWROOT: &str = "/newroot";
 // LM3530 boots at brightness 0; set something so the bring-up log is readable.
-const BACKLIGHT: &str = "/sys/class/leds/lcd-backlight/brightness";
+const BACKLIGHT: &str = "/sys/class/backlight/lcd-backlight/brightness";
+const BACKLIGHT_POWER: &str = "/sys/class/backlight/lcd-backlight/bl_power";
 const INIT_CANDIDATES: &[&str] =
     &["sbin/init", "init", "usr/sbin/init", "bin/init", "usr/bin/init"];
 
@@ -476,6 +477,9 @@ fn bring_up_backlight() {
 }
 
 fn set_backlight() {
+    if let Err(e) = fs::write(BACKLIGHT_POWER, b"0\n") {
+        log!("WARN backlight: bl_power: {e}");
+    }
     match fs::write(BACKLIGHT, b"127\n") {
         Ok(()) => log!("backlight: brightness 127"),
         Err(e) => log!("WARN backlight: {e}"),
