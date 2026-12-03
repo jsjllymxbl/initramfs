@@ -59,11 +59,9 @@ TAGS_OFFSET    ?= 0x05000000
 PAGESIZE       ?= 2048
 BOARD          ?= aries
 
-# fw_devlink=permissive and the three *_ignore_unused flags are mandatory on
-# APQ8064; log_buf_len=2M is what makes the failure log (which init dumps to
+# log_buf_len=2M is what makes the failure log (which init dumps to
 # userdata) worth reading.
 CMDLINE ?= console=ttyMSM0,115200n8 console=tty0 log_buf_len=2M \
-           clk_ignore_unused pd_ignore_unused regulator_ignore_unused \
            fw_devlink=permissive \
            lk2nd.pass-ramoops=keep
 
